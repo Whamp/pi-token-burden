@@ -7,6 +7,8 @@
     "types": ["node", "vitest/globals"],
     "rootDir": ".",
     "strict": true,
+    "allowJs": true,
+    "checkJs": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "verbatimModuleSyntax": true,
@@ -20,6 +22,12 @@
     "sourceMap": true,
     "noEmit": true
   },
-  "include": ["src", "scripts/**/*.ts", "vitest.config.ts", "vitest.config.e2e.ts"],
+  "include": [
+    "src",
+    "scripts/**/*.ts",
+    "scripts/install-git-hooks.mjs",
+    "vitest.config.ts",
+    "vitest.config.e2e.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

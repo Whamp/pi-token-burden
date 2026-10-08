@@ -10,6 +10,7 @@
   "license": "MIT",
   "files": [
     "src/",
+    "scripts/install-git-hooks.mjs",
     "banner.png",
     "screenshot.png",
     "screenshot-drilldown-agents.png",
@@ -31,7 +32,7 @@
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.config.e2e.ts",
     "test:sandcastle": "vitest run .sandcastle",
-    "prepare": "husky",
+    "prepare": "node scripts/install-git-hooks.mjs",
     "deadcode": "knip",
     "duplicates": "jscpd src/",
     "check": "bash scripts/check.sh",
