@@ -12,3 +12,6 @@ coverage/
 .pi-subagents/
 .obsidian/
 .trash/
+
+# Private data from the retired Sandcastle runner.
+/.sandcastle/

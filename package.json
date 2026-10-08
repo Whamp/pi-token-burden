@@ -24,14 +24,11 @@
   "scripts": {
     "lint": "oxlint --type-aware -c .oxlintrc.json .",
     "lint:fix": "oxlint -c .oxlintrc.json --fix .",
-    "sandcastle": "tsx .sandcastle/afk-runner.ts",
     "format": "oxfmt --config .oxfmtrc.jsonc",
     "format:check": "oxfmt --config .oxfmtrc.jsonc --check",
     "typecheck": "tsc --noEmit",
-    "typecheck:sandcastle": "tsc --noEmit -p .sandcastle/tsconfig.json",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.config.e2e.ts",
-    "test:sandcastle": "vitest run .sandcastle",
     "prepare": "node scripts/install-git-hooks.mjs",
     "deadcode": "knip",
     "duplicates": "jscpd src/",
@@ -46,7 +43,6 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "@ai-hero/sandcastle": "0.12.0",
     "@earendil-works/pi-coding-agent": "1.1.0",
     "@earendil-works/pi-tui": "1.1.0",
     "@factory/eslint-plugin": "0.1.0",
@@ -69,8 +65,7 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "^1.1.0",
-    "@earendil-works/pi-tui": "^1.1.0",
-    "@sinclair/typebox": "*"
+    "@earendil-works/pi-tui": "^1.1.0"
   },
   "packageManager": "pnpm@10.3.0",
   "pnpm": {
