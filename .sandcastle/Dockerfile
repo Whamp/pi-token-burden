@@ -25,7 +25,7 @@ RUN groupmod -o -g ${AGENT_GID} node && \
   usermod -o -u ${AGENT_UID} -g ${AGENT_GID} -d /home/agent -m -l agent node
 
 # Sandcastle runs on the host; only Pi executes inside the sandbox.
-RUN npm install -g @earendil-works/pi-coding-agent@0.80.5
+RUN npm install -g @earendil-works/pi-coding-agent@1.1.0
 
 RUN corepack disable && npm install -g pnpm@10.3.0
 

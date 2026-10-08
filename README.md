@@ -31,7 +31,7 @@ To try it for a single session without installing, use `pi -e npm:pi-token-burde
 
 ### Requirements
 
-- [pi](https://github.com/mariozechner/pi) v0.55.1 or later
+- Pi 1.1.x (`@earendil-works/pi-coding-agent`), starting from v1.1.0
 
 ## Usage
 
@@ -140,6 +140,10 @@ pnpm run check    # lint, typecheck, format, dead code, duplicates, tests
 ```
 
 Test locally: `pi -e ./src/index.ts`, then type `/token-burden`.
+
+Development pins the Pi SDK and TUI to 1.1.0 to match the supported host APIs.
+See [dependency audit exceptions](docs/security-audit-exceptions.md) for the
+remaining development-tooling advisory and its review conditions.
 
 ## Contributing
 

@@ -1,8 +1,8 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { discoverAndLoadExtensions, SettingsManager } from '@mariozechner/pi-coding-agent';
-import type { ExtensionFactory } from '@mariozechner/pi-coding-agent';
+import { discoverAndLoadExtensions, SettingsManager } from '@earendil-works/pi-coding-agent';
+import type { ExtensionFactory } from '@earendil-works/pi-coding-agent';
 
 import { attributeBasePrompt, extractBaseLines, extractContributions } from './base-trace/index.js';
 import type { BasePromptTraceResult } from './base-trace/index.js';
