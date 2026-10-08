@@ -9,16 +9,14 @@ export function buildTableItems(parsed: ParsedPrompt): TableItem[] {
 
       const children: TableItem[] | undefined = section.children?.length
         ? section.children
-            .map(
-              (child): TableItem => ({
-                label: child.label,
-                tokens: child.tokens,
-                chars: child.chars,
-                pct: parsed.totalTokens > 0 ? (child.tokens / parsed.totalTokens) * 100 : 0,
-                drillable: false,
-                content: child.content,
-              }),
-            )
+            .map((child): TableItem => ({
+              label: child.label,
+              tokens: child.tokens,
+              chars: child.chars,
+              pct: parsed.totalTokens > 0 ? (child.tokens / parsed.totalTokens) * 100 : 0,
+              drillable: false,
+              content: child.content,
+            }))
             .toSorted((a, b) => b.tokens - a.tokens)
         : undefined;
 

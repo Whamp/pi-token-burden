@@ -56,13 +56,13 @@
     "jscpd": "^4.0.8",
     "knip": "^6.25.0",
     "lint-staged": "^16.2.7",
-    "oxfmt": "^0.58.0",
+    "oxfmt": "^0.72.0",
     "oxlint": "^1.73.0",
     "oxlint-plugin-eslint": "^1.73.0",
     "oxlint-tsgolint": "^0.24.0",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "vitest": "^4.0.18"
+    "vitest": "^4.1.11"
   },
   "peerDependencies": {
     "@mariozechner/pi-coding-agent": "*",
