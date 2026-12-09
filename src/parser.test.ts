@@ -130,6 +130,24 @@ describe('parseSystemPrompt()', () => {
     );
   }
 
+  it.each([true, false])('parses XML-wrapped skills (legacy preamble: %s)', (withPreamble) => {
+    const wrappedSkills =
+      '\n\n<skills>\n' +
+      (withPreamble ? skillsPreamble.trimStart() : '') +
+      skillsBlock +
+      '\n</skills>';
+    const prompt = 'Core instructions.' + wrappedSkills + metadata;
+    const result = parseSystemPrompt(prompt);
+    const section = result.sections.find((item) => item.label === 'Skills (2)');
+
+    expect(result.skills.map((skill) => skill.name)).toEqual(['brainstorming', 'tdd']);
+    expect(section?.content).toBe(wrappedSkills);
+    expect(result.sections[0]?.content).toBe('Core instructions.');
+    expect(childTokenSum(section)).toBe(section?.tokens);
+    expect(sectionTokenSum(result)).toBe(result.totalTokens);
+    expect(result.sections.reduce((sum, item) => sum + item.chars, 0)).toBe(prompt.length);
+  });
+
   it('parses a full system prompt into sections', () => {
     const prompt = basePrompt + agentsBlock + skillsPreamble + skillsBlock + metadata;
     const result: ParsedPrompt = parseSystemPrompt(prompt);

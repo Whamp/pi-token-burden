@@ -227,8 +227,11 @@ export function parseSystemPrompt(prompt: string): ParsedPrompt {
   const skills: SkillEntry[] = [];
 
   const projectCtxIdx = findProjectContextStart(prompt);
-  const skillsPreambleIdx = prompt.indexOf(
-    '\n\nThe following skills provide specialized instructions',
+  const skillsWrapperIdx = prompt.indexOf('\n\n<skills>');
+  const skillsWrapperEnd = prompt.indexOf('</skills>');
+  const skillsPreambleIdx = firstPositive(
+    skillsWrapperIdx,
+    prompt.indexOf('\n\nThe following skills provide specialized instructions'),
   );
   const availableSkillsStart = prompt.indexOf('<available_skills>');
   const availableSkillsEnd = prompt.indexOf('</available_skills>');
@@ -299,7 +302,10 @@ export function parseSystemPrompt(prompt: string): ParsedPrompt {
   // 3. Skills section
   if (skillsPreambleIdx !== -1) {
     const skillsSectionStart = skillsPreambleIdx;
-    const skillsSectionEnd = findSkillsSectionEnd(availableSkillsEnd, dateLineIdx, prompt.length);
+    const skillsSectionEnd =
+      skillsWrapperIdx !== -1 && skillsWrapperEnd !== -1
+        ? skillsWrapperEnd + '</skills>'.length
+        : findSkillsSectionEnd(availableSkillsEnd, dateLineIdx, prompt.length);
     const parsedSkillEntries: ParsedSkillEntry[] = [];
     if (availableSkillsStart !== -1 && availableSkillsEnd !== -1) {
       const xmlBlock = prompt.slice(
