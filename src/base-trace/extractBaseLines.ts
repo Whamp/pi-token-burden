@@ -3,9 +3,10 @@ import type { BaseLines } from './types.js';
 /**
  * Extract tool and guideline bullet lines from Base prompt text.
  *
- * Looks for:
- *   "Available tools:" → bullet lines until blank line or "In addition to"
- *   "Guidelines:" → bullet lines until blank line or "Pi documentation"
+ * Handles both prompt layouts pi emits:
+ *   - legacy headers: "Available tools:" / "Guidelines:" followed by bullets
+ *     until a blank line or the next header
+ *   - wrapped sections: `<tools>` / `<rules>` blocks holding the same bullets
  */
 export function extractBaseLines(baseText: string): BaseLines {
   const lines = baseText.split('\n');
@@ -15,17 +16,21 @@ export function extractBaseLines(baseText: string): BaseLines {
   let section: 'none' | 'tools' | 'guidelines' = 'none';
 
   for (const line of lines) {
-    if (line.startsWith('Available tools:')) {
+    if (line.startsWith('Available tools:') || line === '<tools>') {
       section = 'tools';
       continue;
     }
 
-    if (line.startsWith('Guidelines:')) {
+    if (line.startsWith('Guidelines:') || line === '<rules>') {
       section = 'guidelines';
       continue;
     }
 
-    if (line.startsWith('In addition to the tools above')) {
+    if (
+      line.startsWith('In addition to the tools above') ||
+      line === '</tools>' ||
+      line === '</rules>'
+    ) {
       section = 'none';
       continue;
     }

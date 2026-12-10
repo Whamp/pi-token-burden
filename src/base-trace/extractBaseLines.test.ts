@@ -38,6 +38,57 @@ describe('extractBaseLines()', () => {
     expect(result.guidelineLines).toStrictEqual(['- Be concise', '- Show file paths clearly']);
   });
 
+  it('extracts tool and guideline lines from wrapped sections', () => {
+    const base = [
+      'You are a coding assistant running inside pi.',
+      '',
+      '<tools>',
+      '- read: Read file contents',
+      '- bash: Execute bash commands',
+      '',
+      'Additional tools may be available.',
+      '</tools>',
+      '',
+      '<rules>',
+      '- Be concise in your responses',
+      '- Show file paths clearly when working with files',
+      '</rules>',
+      '',
+      '<docs>',
+      '- Main documentation: /path/to/README.md',
+      '</docs>',
+    ].join('\n');
+
+    const result = extractBaseLines(base);
+
+    expect(result.toolLines).toStrictEqual([
+      '- read: Read file contents',
+      '- bash: Execute bash commands',
+    ]);
+    expect(result.guidelineLines).toStrictEqual([
+      '- Be concise in your responses',
+      '- Show file paths clearly when working with files',
+    ]);
+  });
+
+  it('stops collecting at the wrapped section close tags', () => {
+    const base = [
+      '<tools>',
+      '- read: Read file contents',
+      '</tools>',
+      '- not a tool line',
+      '<rules>',
+      '- Be concise',
+      '</rules>',
+      '- not a guideline line',
+    ].join('\n');
+
+    const result = extractBaseLines(base);
+
+    expect(result.toolLines).toStrictEqual(['- read: Read file contents']);
+    expect(result.guidelineLines).toStrictEqual(['- Be concise']);
+  });
+
   it('returns empty arrays when sections are missing', () => {
     const base = 'You are an expert coding assistant.';
     const result = extractBaseLines(base);
