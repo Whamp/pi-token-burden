@@ -19,8 +19,37 @@ interface TmuxHarnessOptions {
   env?: Record<string, string>;
   /** Override the agent dir (sets PI_CODING_AGENT_DIR). */
   agentDir?: string;
-  /** Extra pi CLI flags. Defaults to the configured zai/glm-4.7 test model. */
+  /**
+   * Extra pi CLI flags. Defaults to an ephemeral session with project trust
+   * granted plus an optional `PI_E2E_PROVIDER` / `PI_E2E_MODEL` pair.
+   */
   piFlags?: string[];
+}
+
+/**
+ * Build the pi CLI flags the harness passes to the scripted run.
+ *
+ * The harness gives pi an isolated HOME, so the developer's provider catalog
+ * and credentials are not visible: a provider/model flag would only fail with
+ * `Unknown provider`. The scripted tests never send a prompt, so pi runs fine
+ * without a model. Set `PI_E2E_PROVIDER` and `PI_E2E_MODEL` (plus the matching
+ * provider config in the agent dir) when a run really needs one.
+ */
+function defaultPiFlags(): string[] {
+  const flags = [
+    '--no-session',
+    // Isolated agent dirs have no trust record, so trust the project up front
+    // instead of leaving pi parked on the trust prompt.
+    '--approve',
+  ];
+
+  const provider = process.env.PI_E2E_PROVIDER;
+  const model = process.env.PI_E2E_MODEL;
+  if (provider && model) {
+    flags.push('--provider', provider, '--model', model);
+  }
+
+  return flags;
 }
 
 function shellEscape(s: string): string {
@@ -57,14 +86,7 @@ export class TmuxHarness {
     this.sessionName = opts.sessionName;
     this.width = opts.width ?? 120;
     this.height = opts.height ?? 40;
-    this.piFlags = opts.piFlags ?? [
-      '--no-session',
-      '--no-memory',
-      '--provider',
-      'zai',
-      '--model',
-      'glm-4.7',
-    ];
+    this.piFlags = opts.piFlags ?? defaultPiFlags();
     this.env = { ...opts.env };
     if (opts.agentDir) {
       this.env.PI_CODING_AGENT_DIR = opts.agentDir;
@@ -109,9 +131,14 @@ export class TmuxHarness {
     );
   }
 
-  /** Wait until Pi has rendered its initial interactive screen. */
+  /**
+   * Wait until Pi has rendered its initial interactive screen.
+   *
+   * Matches the startup help line, and falls back to the extension path older
+   * pi releases printed in the loaded-resources listing.
+   */
   waitForReady(timeoutMs = 15_000): string[] {
-    return this.waitFor(/src\/index\.ts/, timeoutMs);
+    return this.waitFor(/(?:escape interrupt|src\/index\.ts)/, timeoutMs);
   }
 
   /** Send keys to the tmux session. Inserts a brief delay after sending. */

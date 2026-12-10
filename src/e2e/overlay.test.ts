@@ -134,16 +134,7 @@ describe('overlay — tools view with inactive tools', () => {
     harness = new TmuxHarness({
       sessionName: 'e2e-tools-view',
       agentDir,
-      piFlags: [
-        '--no-session',
-        '--no-memory',
-        '--provider',
-        'zai',
-        '--model',
-        'glm-4.7',
-        '--tools',
-        'read',
-      ],
+      piFlags: ['--no-session', '--approve', '--exclude-tools', 'bash'],
     });
     harness.start();
     harness.waitForReady(120_000);

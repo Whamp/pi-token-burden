@@ -134,10 +134,14 @@ not character-based approximations.
 git clone https://github.com/Whamp/pi-token-burden.git
 cd pi-token-burden
 pnpm install
-pnpm run test     # 166 unit tests
+pnpm run test     # 179 unit tests
 pnpm run test:e2e # 34 e2e tests (requires tmux)
 pnpm run check    # lint, typecheck, format, dead code, duplicates, tests
 ```
+
+E2E runs give pi an isolated agent directory, so it starts without a provider
+catalog and never sends a prompt. Set `PI_E2E_PROVIDER` and `PI_E2E_MODEL` when a
+run needs a specific model.
 
 Test locally: `pi -e ./src/index.ts`, then type `/token-burden`.
 
