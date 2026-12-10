@@ -2,12 +2,12 @@
  * Parse the assembled system prompt into measurable sections.
  *
  * The system prompt built by pi follows a predictable structure:
- *   1. Base prompt (tools, guidelines, pi docs reference)
- *   2. Optional SYSTEM.md / APPEND_SYSTEM.md content
- *   3. Project Context (AGENTS.md files, each under `## <path>` or
- *      `<project_instructions path="...">`)
- *   4. Skills preamble + <available_skills> block
- *   5. Date/time + cwd metadata
+ *   1. Base prompt (preamble, tools, rules, pi docs reference)
+ *   2. Optional `<addendum>` (SYSTEM.md / APPEND_SYSTEM.md content)
+ *   3. Project Context (`<project_context>` or a `# Project Context` heading,
+ *      with AGENTS.md files under `## <path>` or `<project_instructions path="...">`)
+ *   4. `<skills>` wrapper holding the preamble and `<available_skills>` block
+ *   5. `<cwd>` section, or the legacy `Current date:` footer
  */
 
 import { encode } from 'gpt-tokenizer/encoding/o200k_base';
@@ -72,15 +72,10 @@ function firstPositive(...values: number[]): number {
  *
  * The base prompt ends after the pi docs reference block. We look for
  * "- Always read pi .md files" or "- When working on pi" as the terminal
- * marker. Falls back to the first major section boundary.
+ * marker and absorb the closing `</docs>` wrapper that follows it. Falls back
+ * to the first major section boundary.
  */
-function findBasePromptEnd(
-  prompt: string,
-  projectCtxIdx: number,
-  skillsPreambleIdx: number,
-  dateLineIdx: number,
-): number {
-  const fallbackBoundary = firstPositive(projectCtxIdx, skillsPreambleIdx, dateLineIdx);
+function findBasePromptEnd(prompt: string, fallbackBoundary: number): number {
   const searchEnd = fallbackBoundary >= 0 ? fallbackBoundary : prompt.length;
   const baseRegion = prompt.slice(0, searchEnd);
   const piDocsMarker = /^- (?:Always read pi|When working on pi).+$/gm;
@@ -90,22 +85,70 @@ function findBasePromptEnd(
   }
 
   if (lastPiDocsEnd !== -1) {
-    return lastPiDocsEnd;
+    return findDocsWrapperEnd(prompt, lastPiDocsEnd, searchEnd);
   }
 
   return fallbackBoundary;
 }
 
+/** Absorb a `</docs>` wrapper that directly follows the docs marker. */
+function findDocsWrapperEnd(prompt: string, markerEnd: number, limit: number): number {
+  const closeTag = '</docs>';
+  const closeIdx = prompt.indexOf(closeTag, markerEnd);
+  if (closeIdx === -1 || closeIdx >= limit) {
+    return markerEnd;
+  }
+  if (prompt.slice(markerEnd, closeIdx).trim() !== '') {
+    return markerEnd;
+  }
+  return closeIdx + closeTag.length;
+}
+
+/** Move an index back over the blank lines that separate system prompt sections. */
+function backUpToSectionBoundary(prompt: string, index: number): number {
+  let boundary = index;
+  while (boundary > 0 && prompt[boundary - 1] === '\n') {
+    boundary -= 1;
+  }
+  return boundary;
+}
+
+/**
+ * Find the start of the last standalone `<tag>` section, backed up over its
+ * leading blank lines so neighbouring sections tile the prompt exactly.
+ */
+function findWrappedSectionStart(prompt: string, tag: string): number {
+  const openPattern = new RegExp(`^<${tag}>$`, 'gm');
+  let openIndex = -1;
+  for (const match of prompt.matchAll(openPattern)) {
+    openIndex = match.index;
+  }
+  return openIndex === -1 ? -1 : backUpToSectionBoundary(prompt, openIndex);
+}
+
+/** Return the smallest candidate that comes after `start`, or -1 if none do. */
+function firstAfter(start: number, ...candidates: number[]): number {
+  let min = -1;
+  for (const candidate of candidates) {
+    if (candidate > start && (min < 0 || candidate < min)) {
+      min = candidate;
+    }
+  }
+  return min;
+}
+
 function findMetadataStart(prompt: string): number {
+  const cwdSectionStart = findWrappedSectionStart(prompt, 'cwd');
   const currentDateIdx = prompt.lastIndexOf('\nCurrent date:');
   const legacyDateTimeIdx = prompt.lastIndexOf('\nCurrent date and time:');
-  return Math.max(currentDateIdx, legacyDateTimeIdx);
+  return firstPositive(cwdSectionStart, currentDateIdx, legacyDateTimeIdx);
 }
 
 function findProjectContextStart(prompt: string): number {
   return firstPositive(
     prompt.indexOf('\n\n# Project Context\n'),
     prompt.indexOf('\n\n<project_context>'),
+    findWrappedSectionStart(prompt, 'project_context'),
   );
 }
 
@@ -194,19 +237,31 @@ function appendReconciliationChild(
   ];
 }
 
-/** Compute the skills section end index, avoiding nested ternaries. */
-function findSkillsSectionEnd(
-  availableSkillsEnd: number,
-  dateLineIdx: number,
-  promptLength: number,
-): number {
-  if (availableSkillsEnd !== -1) {
-    return availableSkillsEnd + '</available_skills>'.length;
+/**
+ * Locate the skills catalog section: the `<skills>` wrapper pi emits today,
+ * the legacy `The following skills provide ...` preamble, or a bare
+ * `<available_skills>` block. Returns null when the prompt has no skills.
+ */
+function findSkillsSectionSpan(
+  prompt: string,
+  metadataIdx: number,
+): { start: number; end: number } | null {
+  let start = findWrappedSectionStart(prompt, 'skills');
+
+  if (start === -1) {
+    start = prompt.indexOf('\n\nThe following skills provide specialized instructions');
   }
-  if (dateLineIdx !== -1) {
-    return dateLineIdx;
+
+  if (start === -1) {
+    const availableSkillsIdx = prompt.indexOf('<available_skills>');
+    if (availableSkillsIdx === -1) {
+      return null;
+    }
+    start = backUpToSectionBoundary(prompt, availableSkillsIdx);
   }
-  return promptLength;
+
+  const nextSectionIdx = firstAfter(start, metadataIdx);
+  return { start, end: nextSectionIdx === -1 ? prompt.length : nextSectionIdx };
 }
 
 // ---------------------------------------------------------------------------
@@ -218,54 +273,68 @@ function findSkillsSectionEnd(
  *
  * Uses known structural markers emitted by `buildSystemPrompt()`:
  *   - `# Project Context` heading or `<project_context>` wrapper
- *   - `The following skills provide specialized instructions` preamble
- *   - `<available_skills>` / `</available_skills>` XML block
- *   - `Current date:` / `Current date and time:` footer
+ *   - `<skills>` wrapper around the preamble and `<available_skills>` block
+ *   - `The following skills provide specialized instructions` preamble (legacy)
+ *   - `<cwd>` section, or the `Current date:` / `Current date and time:` footer
+ *   - `<addendum>` wrapper for SYSTEM.md / APPEND_SYSTEM.md content
  */
 export function parseSystemPrompt(prompt: string): ParsedPrompt {
   const sections: PromptSection[] = [];
   const skills: SkillEntry[] = [];
 
+  const metadataIdx = findMetadataStart(prompt);
+  const addendumIdx = findWrappedSectionStart(prompt, 'addendum');
   const projectCtxIdx = findProjectContextStart(prompt);
-  const skillsPreambleIdx = prompt.indexOf(
-    '\n\nThe following skills provide specialized instructions',
-  );
+  const skillsSectionSpan = findSkillsSectionSpan(prompt, metadataIdx);
+  const skillsStartIdx = skillsSectionSpan?.start ?? -1;
+
   const availableSkillsStart = prompt.indexOf('<available_skills>');
   const availableSkillsEnd = prompt.indexOf('</available_skills>');
-  const dateLineIdx = findMetadataStart(prompt);
 
   // 1. Base system prompt
-  const baseEnd = findBasePromptEnd(prompt, projectCtxIdx, skillsPreambleIdx, dateLineIdx);
-  const nextSectionStart =
-    projectCtxIdx === -1 ? firstPositive(skillsPreambleIdx, dateLineIdx) : projectCtxIdx;
+  const baseBoundary = firstPositive(addendumIdx, projectCtxIdx, skillsStartIdx, metadataIdx);
+  const baseEnd = findBasePromptEnd(prompt, baseBoundary);
 
   let baseSectionEnd = baseEnd >= 0 ? baseEnd : prompt.length;
-  let systemGapStart = -1;
-  let systemGapEnd = -1;
+  let legacyAppendStart = -1;
+  let legacyAppendEnd = -1;
 
-  if (baseEnd >= 0 && nextSectionStart >= 0 && nextSectionStart > baseEnd) {
-    const gap = prompt.slice(baseEnd, nextSectionStart);
+  if (baseEnd >= 0 && baseBoundary > baseEnd) {
+    const gap = prompt.slice(baseEnd, baseBoundary);
     if (gap.trim().length > 0) {
-      systemGapStart = baseEnd;
-      systemGapEnd = nextSectionStart;
+      legacyAppendStart = baseEnd;
+      legacyAppendEnd = baseBoundary;
     } else {
-      baseSectionEnd = nextSectionStart;
+      baseSectionEnd = baseBoundary;
     }
   }
 
   sections.push(measureSpan('Base prompt', prompt, 0, baseSectionEnd));
 
-  if (systemGapStart >= 0 && systemGapEnd >= 0) {
+  if (legacyAppendStart >= 0 && legacyAppendEnd >= 0) {
     sections.push(
-      measureSpan('SYSTEM.md / APPEND_SYSTEM.md', prompt, systemGapStart, systemGapEnd),
+      measureSpan('SYSTEM.md / APPEND_SYSTEM.md', prompt, legacyAppendStart, legacyAppendEnd),
     );
   }
 
-  // 2. Project Context / AGENTS.md and CLAUDE.md files
+  // 2. APPEND_SYSTEM.md content rendered as its own section
+  if (addendumIdx !== -1) {
+    const addendumEndIdx = firstAfter(addendumIdx, projectCtxIdx, skillsStartIdx, metadataIdx);
+    sections.push(
+      measureSpan(
+        'SYSTEM.md / APPEND_SYSTEM.md',
+        prompt,
+        addendumIdx,
+        addendumEndIdx === -1 ? prompt.length : addendumEndIdx,
+      ),
+    );
+  }
+
+  // 3. Project Context / AGENTS.md and CLAUDE.md files
   if (projectCtxIdx !== -1) {
     const contextStart = projectCtxIdx;
-    const contextEndBoundary = firstPositive(skillsPreambleIdx, dateLineIdx);
-    const contextEnd = contextEndBoundary >= 0 ? contextEndBoundary : prompt.length;
+    const contextEndIdx = firstAfter(contextStart, skillsStartIdx, metadataIdx);
+    const contextEnd = contextEndIdx === -1 ? prompt.length : contextEndIdx;
     const contextBlock = prompt.slice(contextStart, contextEnd);
     const contextSection = measureSpan(
       'Context files (AGENTS.md / CLAUDE.md)',
@@ -296,10 +365,9 @@ export function parseSystemPrompt(prompt: string): ParsedPrompt {
     });
   }
 
-  // 3. Skills section
-  if (skillsPreambleIdx !== -1) {
-    const skillsSectionStart = skillsPreambleIdx;
-    const skillsSectionEnd = findSkillsSectionEnd(availableSkillsEnd, dateLineIdx, prompt.length);
+  // 4. Skills section
+  if (skillsSectionSpan) {
+    const skillsSectionStart = skillsSectionSpan.start;
     const parsedSkillEntries: ParsedSkillEntry[] = [];
     if (availableSkillsStart !== -1 && availableSkillsEnd !== -1) {
       const xmlBlock = prompt.slice(
@@ -322,7 +390,7 @@ export function parseSystemPrompt(prompt: string): ParsedPrompt {
       `Skills (${String(skills.length)})`,
       prompt,
       skillsSectionStart,
-      skillsSectionEnd,
+      skillsSectionSpan.end,
     );
     const children = parsedSkillEntries.map((entry): ChildRow => {
       const child = measureSpan(
@@ -353,9 +421,9 @@ export function parseSystemPrompt(prompt: string): ParsedPrompt {
     });
   }
 
-  // 4. Metadata footer
-  if (dateLineIdx !== -1) {
-    sections.push(measureSpan('Metadata (date/time, cwd)', prompt, dateLineIdx, prompt.length));
+  // 5. Metadata footer
+  if (metadataIdx !== -1) {
+    sections.push(measureSpan('Metadata (date/time, cwd)', prompt, metadataIdx, prompt.length));
   }
 
   const totalChars = prompt.length;

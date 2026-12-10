@@ -402,6 +402,167 @@ describe('parseSystemPrompt()', () => {
   });
 });
 
+/**
+ * Prompt text rendered by `buildSystemPrompt()` in current pi releases: every
+ * section is wrapped in its own XML tag and the skills section is trimmed, so
+ * the preamble no longer starts after a blank line.
+ */
+const sectionedPrompt = [
+  'You are a coding assistant running inside pi, a coding agent harness.',
+  '',
+  '<tools>',
+  '- read: Read file contents',
+  '- bash: Execute bash commands',
+  '',
+  'Additional tools may be available.',
+  '</tools>',
+  '',
+  '<rules>',
+  '- Be concise',
+  '</rules>',
+  '',
+  '<docs>',
+  '- Main documentation: /path/to/README.md',
+  '</docs>',
+  '',
+  '<addendum>',
+  'APPENDED SYSTEM RULES',
+  '</addendum>',
+  '',
+  '<project_context>',
+  'Project-specific instructions and guidelines:',
+  '',
+  '<project_instructions path="/home/user/project/AGENTS.md">',
+  '# Project Rules',
+  '',
+  '- Follow TDD.',
+  '</project_instructions>',
+  '',
+  '</project_context>',
+  '',
+  '<skills>',
+  'The following skills provide specialized instructions for specific tasks.',
+  "Use the read tool to load a skill's file when the task matches its description.",
+  "Resolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.",
+  '',
+  '<available_skills>',
+  '  <skill>',
+  '    <name>brainstorming</name>',
+  '    <description>Explore user intent before implementation.</description>',
+  '    <location>/home/user/skills/brainstorming/SKILL.md</location>',
+  '  </skill>',
+  '  <skill>',
+  '    <name>tdd</name>',
+  '    <description>Test-driven development workflow.</description>',
+  '    <location>/home/user/skills/tdd/SKILL.md</location>',
+  '  </skill>',
+  '</available_skills>',
+  '</skills>',
+  '',
+  '<cwd>',
+  '/home/user/project',
+  '</cwd>',
+].join('\n');
+
+describe('parseSystemPrompt() with the sectioned prompt layout', () => {
+  function sectionTokenSum(result: ParsedPrompt): number {
+    return result.sections.reduce((sum, section) => sum + section.tokens, 0);
+  }
+
+  function childTokenSum(section?: { children?: { tokens: number }[] }): number {
+    return section?.children?.reduce((sum, child) => sum + child.tokens, 0) ?? 0;
+  }
+
+  it('parses the wrapped skills section instead of folding it into context', () => {
+    const result = parseSystemPrompt(sectionedPrompt);
+
+    expect(result.sections.map((section) => section.label)).toStrictEqual([
+      'Base prompt',
+      'SYSTEM.md / APPEND_SYSTEM.md',
+      'Context files (AGENTS.md / CLAUDE.md)',
+      'Skills (2)',
+      'Metadata (date/time, cwd)',
+    ]);
+    expect(result.skills.map((skill) => skill.name)).toStrictEqual(['brainstorming', 'tdd']);
+  });
+
+  it('keeps the skills catalog out of the context file section', () => {
+    const result = parseSystemPrompt(sectionedPrompt);
+    const contextSection = result.sections.find((s) => s.label.startsWith('Context files'));
+
+    expect(contextSection?.content).toContain('<project_instructions');
+    expect(contextSection?.content).not.toContain('<available_skills>');
+    expect(contextSection?.content).not.toContain('<cwd>');
+  });
+
+  it('treats the cwd wrapper as the metadata section', () => {
+    const result = parseSystemPrompt(sectionedPrompt);
+    const metadataSection = result.sections.find((s) => s.label.startsWith('Metadata'));
+
+    expect(metadataSection?.content).toBe('\n\n<cwd>\n/home/user/project\n</cwd>');
+  });
+
+  it('treats the addendum wrapper as SYSTEM.md / APPEND_SYSTEM.md content', () => {
+    const result = parseSystemPrompt(sectionedPrompt);
+    const systemMdSection = result.sections.find((s) => s.label.includes('SYSTEM.md'));
+
+    expect(systemMdSection?.content).toContain('APPENDED SYSTEM RULES');
+    expect(systemMdSection?.content).not.toContain('</docs>');
+  });
+
+  it('reconciles section and child tokens to the total prompt token count', () => {
+    const result = parseSystemPrompt(sectionedPrompt);
+    const skillsSection = result.sections.find((s) => s.label.startsWith('Skills'));
+
+    expect(sectionTokenSum(result)).toBe(result.totalTokens);
+    expect(childTokenSum(skillsSection)).toBe(skillsSection?.tokens);
+    expect(skillsSection?.children?.some((child) => child.label.includes('overhead'))).toBeTruthy();
+  });
+
+  it('absorbs the docs wrapper instead of reporting a phantom SYSTEM.md section', () => {
+    const prompt = [
+      'You are a coding assistant running inside pi.',
+      '',
+      '<docs>',
+      '- Main documentation: /path/to/README.md',
+      '- Always read pi .md files completely and follow links to related docs',
+      '</docs>',
+      '',
+      '<cwd>',
+      '/home/user/project',
+      '</cwd>',
+    ].join('\n');
+    const result = parseSystemPrompt(prompt);
+
+    expect(result.sections.map((section) => section.label)).toStrictEqual([
+      'Base prompt',
+      'Metadata (date/time, cwd)',
+    ]);
+    expect(result.sections[0]?.content).toContain('</docs>');
+  });
+
+  it('parses a bare available_skills block without a preamble', () => {
+    const prompt = [
+      'You are a coding assistant running inside pi.',
+      '',
+      '<available_skills>',
+      '  <skill>',
+      '    <name>tdd</name>',
+      '    <description>Test-driven development workflow.</description>',
+      '    <location>/home/user/skills/tdd/SKILL.md</location>',
+      '  </skill>',
+      '</available_skills>',
+    ].join('\n');
+    const result = parseSystemPrompt(prompt);
+
+    expect(result.skills.map((skill) => skill.name)).toStrictEqual(['tdd']);
+    expect(result.sections.map((section) => section.label)).toStrictEqual([
+      'Base prompt',
+      'Skills (1)',
+    ]);
+  });
+});
+
 function toolPayload(tool: { name: string; description: string; parameters: unknown }) {
   return {
     name: tool.name,

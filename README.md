@@ -116,9 +116,9 @@ Tool-related guideline text remains accounted under **Base prompt**. The **Tool 
 | **Base prompt**                  | pi's built-in instructions, tool descriptions, guidelines                                |
 | **SYSTEM.md / APPEND_SYSTEM.md** | Your custom system prompt overrides                                                      |
 | **Context files**                | Each AGENTS.md / CLAUDE.md file, listed individually                                     |
-| **Skills**                       | The `<available_skills>` block, with per-skill breakdown                                 |
+| **Skills**                       | The `<skills>` catalog (preamble + `<available_skills>`), with per-skill breakdown       |
 | **Tool definitions**             | Active LLM function schemas; inactive schemas shown as counterfactual `if enabled` costs |
-| **Metadata**                     | The `Current date and time` / `Current working directory` footer                         |
+| **Metadata**                     | The `<cwd>` section, or the legacy `Current date and time` footer                        |
 
 ### Token estimation
 
