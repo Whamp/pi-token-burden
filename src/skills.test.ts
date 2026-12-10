@@ -5,12 +5,13 @@ import * as path from 'node:path';
 import fc from 'fast-check';
 
 import { DisableMode } from './enums.js';
-import { estimateTokens } from './parser.js';
+import { estimateTokens, parseSystemPrompt } from './parser.js';
 import {
   parseFrontmatter,
   scanSkillDir,
   loadAllSkills,
   estimateSkillPromptTokens,
+  formatSkillsPromptSection,
 } from './skills.js';
 import type { Settings } from './types.js';
 import { getRequiredItem } from './utils.js';
@@ -645,6 +646,59 @@ describe('estimateSkillPromptTokens()', () => {
     ].join('\n');
 
     expect(estimateSkillPromptTokens(skill)).toBe(estimateTokens(expectedXml));
+  });
+});
+
+describe('formatSkillsPromptSection()', () => {
+  const enabledSkill = {
+    name: 'brainstorming',
+    description: 'Explore user intent before implementation.',
+    filePath: '/home/user/skills/brainstorming/SKILL.md',
+    mode: DisableMode.ENABLED,
+  };
+  const hiddenSkill = {
+    name: 'secret',
+    description: 'Hidden from the model catalog.',
+    filePath: '/home/user/skills/secret/SKILL.md',
+    mode: DisableMode.HIDDEN,
+  };
+
+  it("should render pi's current `<skills>` section shape", () => {
+    const expected = [
+      '',
+      '',
+      '<skills>',
+      'The following skills provide specialized instructions for specific tasks.',
+      "Use the read tool to load a skill's file when the task matches its description.",
+      "Resolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.",
+      '',
+      '<available_skills>',
+      '  <skill>',
+      '    <name>brainstorming</name>',
+      '    <description>Explore user intent before implementation.</description>',
+      '    <location>/home/user/skills/brainstorming/SKILL.md</location>',
+      '  </skill>',
+      '</available_skills>',
+      '</skills>',
+    ].join('\n');
+
+    expect(formatSkillsPromptSection([enabledSkill, hiddenSkill])).toBe(expected);
+  });
+
+  it('should return an empty string when no skill is enabled', () => {
+    expect(formatSkillsPromptSection([])).toBe('');
+    expect(formatSkillsPromptSection([hiddenSkill])).toBe('');
+  });
+
+  it('should round-trip through the system prompt parser', () => {
+    const prompt = `You are a coding assistant running inside pi.${formatSkillsPromptSection([enabledSkill])}`;
+    const parsed = parseSystemPrompt(prompt);
+
+    expect(parsed.sections.map((section) => section.label)).toStrictEqual([
+      'Base prompt',
+      'Skills (1)',
+    ]);
+    expect(parsed.skills.map((skill) => skill.name)).toStrictEqual(['brainstorming']);
   });
 });
 

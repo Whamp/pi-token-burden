@@ -384,7 +384,15 @@ export function formatSkillPromptEntry(skill: {
   ].join('\n');
 }
 
-/** Render the complete model-facing catalog for enabled skills. */
+/**
+ * Render the complete model-facing catalog for enabled skills.
+ *
+ * Mirrors what pi puts in the system prompt: `formatSkillsForPrompt()` trimmed
+ * and wrapped in a `<skills>` section, preceded by the blank line that
+ * separates prompt sections. The wording tracks current pi releases; pi 1.1.0
+ * phrases the relative-path hint differently, which only shifts this estimate
+ * by a few tokens.
+ */
 export function formatSkillsPromptSection(
   skills: {
     name: string;
@@ -399,13 +407,17 @@ export function formatSkillsPromptSection(
   }
 
   return [
-    '\n\nThe following skills provide specialized instructions for specific tasks.',
+    '',
+    '',
+    '<skills>',
+    'The following skills provide specialized instructions for specific tasks.',
     "Use the read tool to load a skill's file when the task matches its description.",
-    'When a skill file references a relative path, resolve it against the skill directory (parent of SKILL.md / dirname of the path) and use that absolute path in tool commands.',
+    "Resolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.",
     '',
     '<available_skills>',
     ...visibleSkills.map(formatSkillPromptEntry),
     '</available_skills>',
+    '</skills>',
   ].join('\n');
 }
 
